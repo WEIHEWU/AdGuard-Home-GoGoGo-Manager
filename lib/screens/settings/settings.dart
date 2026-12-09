@@ -511,7 +511,46 @@ class _SettingsWidgetState extends State<Settings> {
     }
 
     setState(() => _restoringRules = true);
-    final factoryRules = await ModuleConfigService().readFactoryUserRules();
+    final factoryInfo = await ModuleConfigService().readFactoryUserRulesInfo();
+    if (factoryInfo.subscriptionMode) {
+      if (mode == 'merge') {
+        await filteringProvider.updateLists();
+        if (!mounted) return;
+        setState(() => _restoringRules = false);
+        showSnackbar(
+          appConfigProvider: appConfigProvider,
+          label: isZh
+              ? '默认规则已内置于「拾遗」订阅并完成更新检查，你的手动规则已保留'
+              : 'Default rules are managed via built-in Shiyi subscriptions; update checked and manual rules preserved',
+          color: Colors.green,
+        );
+        return;
+      }
+
+      final mutRes = await filteringProvider.restoreFactoryUserRules(
+        factoryRules: const [],
+        mergeExisting: false,
+        deprecatedFactoryRules: ModuleConfigService.deprecatedFactoryRules,
+      );
+      if (mutRes.ok) {
+        await filteringProvider.updateLists();
+      }
+      if (!mounted) return;
+      setState(() => _restoringRules = false);
+      showSnackbar(
+        appConfigProvider: appConfigProvider,
+        label: mutRes.ok
+            ? (isZh
+                ? '已清空手动自定义规则，恢复为出厂纯净订阅状态'
+                : 'Manual custom rules cleared; factory subscriptions restored')
+            : (mutRes.message ??
+                (isZh ? '恢复规则失败，请稍后重试' : 'Failed to restore rules')),
+        color: mutRes.ok ? Colors.green : Colors.red,
+      );
+      return;
+    }
+
+    final factoryRules = factoryInfo.rules;
     if (factoryRules.isEmpty) {
       if (!mounted) return;
       setState(() => _restoringRules = false);

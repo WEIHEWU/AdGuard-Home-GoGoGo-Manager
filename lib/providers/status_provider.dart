@@ -13,6 +13,20 @@ import 'package:adguard_home_manager/services/host_rule_diagnostics.dart';
 import 'package:adguard_home_manager/services/manual_rule_provenance_service.dart';
 import 'package:adguard_home_manager/services/module_config_service.dart';
 
+class RuleMutationUndoSnapshot {
+  final List<String> previousRules;
+  final String? committedRevision;
+  final String domain;
+  final String appliedStatus;
+
+  const RuleMutationUndoSnapshot({
+    required this.previousRules,
+    required this.committedRevision,
+    required this.domain,
+    required this.appliedStatus,
+  });
+}
+
 class BlockUnblockOutcome {
   final bool ok;
   final bool conflictDetected;
@@ -21,6 +35,7 @@ class BlockUnblockOutcome {
   final bool provenanceLegacyUnconfirmed;
   final bool readbackFailed;
   final String? message;
+  final RuleMutationUndoSnapshot? undoSnapshot;
 
   const BlockUnblockOutcome({
     required this.ok,
@@ -30,6 +45,7 @@ class BlockUnblockOutcome {
     this.provenanceLegacyUnconfirmed = false,
     this.readbackFailed = false,
     this.message,
+    this.undoSnapshot,
   });
 }
 
@@ -428,6 +444,7 @@ class StatusProvider with ChangeNotifier {
         bool provenanceLegacyUnconfirmed = false;
         bool readbackFailed = false;
         String? outcomeMessage;
+        RuleMutationUndoSnapshot? undoSnapshot;
         if (confirmRes.successful == true &&
             confirmRes.content is FilteringStatus) {
           final confirmed = confirmRes.content as FilteringStatus;
@@ -447,6 +464,15 @@ class StatusProvider with ChangeNotifier {
           provenanceInterrupted = provOut.interruptedByExternalUpdate;
           provenanceLegacyUnconfirmed = provOut.legacyUnconfirmed;
           outcomeMessage = provOut.message;
+          if (!provenanceInterrupted) {
+            undoSnapshot = RuleMutationUndoSnapshot(
+              previousRules: List<String>.unmodifiable(beforeRules),
+              committedRevision:
+                  confirmed.userRulesRevision ?? result.userRulesRevisionHeader,
+              domain: domain,
+              appliedStatus: newStatus,
+            );
+          }
         } else {
           final optimistic = FilteringStatus(
             filters: fetched.filters,
@@ -481,6 +507,7 @@ class StatusProvider with ChangeNotifier {
           provenanceLegacyUnconfirmed: provenanceLegacyUnconfirmed,
           readbackFailed: readbackFailed,
           message: outcomeMessage,
+          undoSnapshot: undoSnapshot,
         );
       } else {
         if (result.statusCode == 409) {
@@ -507,6 +534,103 @@ class StatusProvider with ChangeNotifier {
         notifyListeners();
         return const BlockUnblockOutcome(ok: false, message: '提交规则失败');
       }
+    });
+  }
+
+  /// Reverts a previous one-click block/unblock mutation back to its exact
+  /// pre-mutation rule list only if no other modification happened in between
+  /// (guarded by `expected_revision` CAS).
+  Future<BlockUnblockOutcome> undoBlockUnblock(
+    RuleMutationUndoSnapshot snapshot,
+  ) async {
+    if (_serverStatus == null) {
+      return const BlockUnblockOutcome(ok: false, message: '未加载服务器状态');
+    }
+    final api = _serversProvider?.apiClient2;
+    if (api == null) {
+      return const BlockUnblockOutcome(ok: false, message: '未连接服务器');
+    }
+
+    return ServerRuleWriteQueue.run(api.server, (session) async {
+      final rules = await api.getFilteringRules();
+      if (rules.successful != true || rules.content is! FilteringStatus) {
+        return const BlockUnblockOutcome(
+          ok: false,
+          message: '读取当前自定义规则失败，未执行撤销',
+        );
+      }
+
+      final fetched = rules.content as FilteringStatus;
+      if (snapshot.committedRevision != null &&
+          snapshot.committedRevision!.isNotEmpty &&
+          fetched.userRulesRevision != null &&
+          fetched.userRulesRevision!.isNotEmpty &&
+          fetched.userRulesRevision != snapshot.committedRevision) {
+        return const BlockUnblockOutcome(
+          ok: false,
+          conflictDetected: true,
+          message: '期间自定义规则已发生其他变更，为防止覆盖已取消撤销',
+        );
+      }
+
+      final previousRules = List<String>.from(snapshot.previousRules);
+      final result = await api.postFilteringRules(
+        data: {
+          'rules': previousRules,
+          if (fetched.userRulesRevision != null &&
+              fetched.userRulesRevision!.isNotEmpty)
+            'expected_revision': fetched.userRulesRevision,
+        },
+      );
+
+      if (result.successful == true) {
+        session.bumpLocalEpoch();
+        final confirmRes = await api.getFilteringRules();
+        if (confirmRes.successful == true &&
+            confirmRes.content is FilteringStatus) {
+          final confirmed = confirmRes.content as FilteringStatus;
+          _filteringStatus = confirmed;
+          _serverStatus!.filteringStatus.userRules = confirmed.userRules;
+          await _provenanceService.syncWithCoreRules(
+            serverKey: session.serverKey,
+            coreRules: confirmed.userRules,
+            currentRevision: confirmed.userRulesRevision,
+          );
+        } else {
+          final optimistic = FilteringStatus(
+            filters: fetched.filters,
+            whitelistFilters: fetched.whitelistFilters,
+            userRules: previousRules,
+            userRulesRevision:
+                result.userRulesRevisionHeader ?? fetched.userRulesRevision,
+            interval: fetched.interval,
+            enabled: fetched.enabled,
+          );
+          _filteringStatus = optimistic;
+          _serverStatus!.filteringStatus.userRules = previousRules;
+          await _provenanceService.syncWithCoreRules(
+            serverKey: session.serverKey,
+            coreRules: previousRules,
+            currentRevision: optimistic.userRulesRevision,
+          );
+        }
+
+        unawaited(api.resetDnsCache());
+        if (Platform.isAndroid) {
+          unawaited(ModuleConfigService().flushSystemDnsCache());
+        }
+        notifyListeners();
+        return const BlockUnblockOutcome(ok: true);
+      }
+
+      if (result.statusCode == 409) {
+        return const BlockUnblockOutcome(
+          ok: false,
+          conflictDetected: true,
+          message: '期间自定义规则已发生其他变更，为防止覆盖已取消撤销',
+        );
+      }
+      return const BlockUnblockOutcome(ok: false, message: '撤销规则变更失败');
     });
   }
 

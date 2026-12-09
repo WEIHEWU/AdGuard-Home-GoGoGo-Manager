@@ -1,5 +1,7 @@
 // ignore_for_file: use_build_context_synchronously
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:adguard_home_manager/l10n/app_localizations.dart';
@@ -7,9 +9,11 @@ import 'package:adguard_home_manager/l10n/app_localizations.dart';
 import 'package:adguard_home_manager/widgets/log_status_indicator.dart';
 import 'package:adguard_home_manager/widgets/options_menu.dart';
 import 'package:adguard_home_manager/widgets/rule_provenance_badge.dart';
+import 'package:adguard_home_manager/providers/filtering_provider.dart';
 import 'package:adguard_home_manager/providers/servers_provider.dart';
 import 'package:adguard_home_manager/providers/status_provider.dart';
 import 'package:adguard_home_manager/classes/process_modal.dart';
+import 'package:adguard_home_manager/functions/ptr_reverse_dns.dart';
 import 'package:adguard_home_manager/functions/snackbar.dart';
 import 'package:adguard_home_manager/functions/copy_clipboard.dart';
 import 'package:adguard_home_manager/models/menu_option.dart';
@@ -44,11 +48,19 @@ class LogTile extends StatelessWidget {
         getFilteredStatus(context, appConfigProvider, log.reason, false);
     final domainBlocked = isDomainBlocked(log.reason);
     final isSniLog = BlockedEventAggregator.isSniEvent(log);
+    final isZh = Localizations.localeOf(context).languageCode.startsWith('zh');
+    final ptrInfo = isSniLog
+        ? null
+        : parsePtrReverseDns(log.question.name, queryType: log.question.type);
 
-    final badgeColor = isSniLog ? Colors.purple : Colors.blue;
+    final badgeColor = isSniLog
+        ? Colors.purple
+        : (ptrInfo != null ? Colors.teal : Colors.blue);
     final badgeLabel = isSniLog
         ? 'SNI'
-        : (log.question.type.isNotEmpty ? log.question.type : 'DNS');
+        : (ptrInfo != null
+            ? (isZh ? '反向 DNS' : 'Reverse DNS')
+            : (log.question.type.isNotEmpty ? log.question.type : 'DNS'));
     final matchedRules = BlockedEventAggregator.extractRulesFromLog(
       log,
       filterNames: filterNames,
@@ -78,6 +90,14 @@ class LogTile extends StatelessWidget {
       serverKey = null;
     }
 
+    FilteringProvider? filteringProvider;
+    try {
+      filteringProvider =
+          Provider.of<FilteringProvider>(context, listen: false);
+    } catch (_) {
+      filteringProvider = null;
+    }
+
     Future<void> blockUnblock({
       required String domain,
       required String newStatus,
@@ -95,6 +115,9 @@ class LogTile extends StatelessWidget {
       processModal.close();
       if (!context.mounted) return;
       if (outcome.ok) {
+        if (filteringProvider != null) {
+          unawaited(filteringProvider.fetchFilters(showLoading: false));
+        }
         if (outcome.provenanceInterrupted ||
             outcome.provenanceSaveFailed ||
             outcome.provenanceLegacyUnconfirmed ||
@@ -105,10 +128,33 @@ class LogTile extends StatelessWidget {
             color: Colors.orange,
           );
         } else {
+          final snap = outcome.undoSnapshot;
           showSnackbar(
             appConfigProvider: appConfigProvider,
             label: l10n.userFilteringRulesUpdated,
             color: Colors.green,
+            actionLabel: snap != null ? (isZh ? '撤销' : 'Undo') : null,
+            onAction: snap != null
+                ? () {
+                    unawaited(() async {
+                      final undoRes =
+                          await statusProvider.undoBlockUnblock(snap);
+                      if (undoRes.ok && filteringProvider != null) {
+                        unawaited(
+                          filteringProvider.fetchFilters(showLoading: false),
+                        );
+                      }
+                      showSnackbar(
+                        appConfigProvider: appConfigProvider,
+                        label: undoRes.ok
+                            ? (isZh ? '已撤销规则变更' : 'Rule change undone')
+                            : (undoRes.message ??
+                                (isZh ? '撤销失败' : 'Undo failed')),
+                        color: undoRes.ok ? Colors.green : Colors.orange,
+                      );
+                    }());
+                  }
+                : null,
           );
         }
       } else {
@@ -160,6 +206,19 @@ class LogTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('状态: ${filter['label']} (${log.reason})${elapsedText != null ? " · $elapsedText" : ""}'),
+                  if (ptrInfo?.restoredIp != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      isZh
+                          ? '反向解析目标: ${ptrInfo!.restoredIp}'
+                          : 'Reverse DNS target: ${ptrInfo!.restoredIp}',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: colorScheme.primary,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
                   if (log.predictedBlocked) ...[
                     const SizedBox(height: 4),
                     const Text(
@@ -274,9 +333,12 @@ class LogTile extends StatelessWidget {
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(
-                              ruleSummary.isNotEmpty
-                                  ? '$timeStr · $ruleSummary'
-                                  : timeStr,
+                              [
+                                timeStr,
+                                if (ptrInfo?.restoredIp != null)
+                                  ptrInfo!.restoredIp!,
+                                if (ruleSummary.isNotEmpty) ruleSummary,
+                              ].join(' · '),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(

@@ -16,6 +16,7 @@ import 'package:adguard_home_manager/constants/enums.dart';
 import 'package:adguard_home_manager/functions/copy_clipboard.dart';
 import 'package:adguard_home_manager/functions/format_time.dart';
 import 'package:adguard_home_manager/functions/get_filtered_status.dart';
+import 'package:adguard_home_manager/functions/ptr_reverse_dns.dart';
 import 'package:adguard_home_manager/functions/snackbar.dart';
 import 'package:adguard_home_manager/models/applied_filters.dart';
 import 'package:adguard_home_manager/models/filtering.dart';
@@ -348,8 +349,19 @@ class _AggregatedLogsPageTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final badgeColor = group.isSni ? Colors.purple : Colors.blue;
-    final protoLabel = group.isSni ? 'SNI' : 'DNS';
+    final isZh = Localizations.localeOf(context).languageCode.startsWith('zh');
+    final firstQueryType = group.rawEvents.isNotEmpty
+        ? group.rawEvents.first.question.type
+        : null;
+    final ptrInfo = group.isSni
+        ? null
+        : parsePtrReverseDns(group.domain, queryType: firstQueryType);
+    final badgeColor = group.isSni
+        ? Colors.purple
+        : (ptrInfo != null ? Colors.teal : Colors.blue);
+    final protoLabel = group.isSni
+        ? 'SNI'
+        : (ptrInfo != null ? (isZh ? '反向 DNS' : 'Reverse DNS') : 'DNS');
     final timeStr = convertTimestampLocalTimezone(group.time, 'HH:mm:ss');
     final ruleSummary = group.matchedRules.isNotEmpty
         ? (group.matchedRules.first.sourceName.isNotEmpty
@@ -363,6 +375,14 @@ class _AggregatedLogsPageTile extends StatelessWidget {
     final statusProvider = Provider.of<StatusProvider>(context, listen: false);
     final domainBlocked = isDomainBlocked(group.reason);
     final hasPredictedBlocked = group.rawEvents.any((e) => e.predictedBlocked);
+
+    FilteringProvider? filteringProvider;
+    try {
+      filteringProvider =
+          Provider.of<FilteringProvider>(context, listen: false);
+    } catch (_) {
+      filteringProvider = null;
+    }
 
     Future<void> blockUnblock({
       required String domain,
@@ -381,10 +401,9 @@ class _AggregatedLogsPageTile extends StatelessWidget {
       processModal.close();
       if (!context.mounted) return;
       if (outcome.ok) {
-        unawaited(
-          Provider.of<FilteringProvider>(context, listen: false)
-              .fetchFilters(showLoading: false),
-        );
+        if (filteringProvider != null) {
+          unawaited(filteringProvider.fetchFilters(showLoading: false));
+        }
         if (outcome.provenanceInterrupted ||
             outcome.provenanceSaveFailed ||
             outcome.provenanceLegacyUnconfirmed ||
@@ -395,10 +414,33 @@ class _AggregatedLogsPageTile extends StatelessWidget {
             color: Colors.orange,
           );
         } else {
+          final snap = outcome.undoSnapshot;
           showSnackbar(
             appConfigProvider: appConfigProvider,
             label: l10n.userFilteringRulesUpdated,
             color: Colors.green,
+            actionLabel: snap != null ? (isZh ? '撤销' : 'Undo') : null,
+            onAction: snap != null
+                ? () {
+                    unawaited(() async {
+                      final undoRes =
+                          await statusProvider.undoBlockUnblock(snap);
+                      if (undoRes.ok && filteringProvider != null) {
+                        unawaited(
+                          filteringProvider.fetchFilters(showLoading: false),
+                        );
+                      }
+                      showSnackbar(
+                        appConfigProvider: appConfigProvider,
+                        label: undoRes.ok
+                            ? (isZh ? '已撤销规则变更' : 'Rule change undone')
+                            : (undoRes.message ??
+                                (isZh ? '撤销失败' : 'Undo failed')),
+                        color: undoRes.ok ? Colors.green : Colors.orange,
+                      );
+                    }());
+                  }
+                : null,
           );
         }
       } else {
@@ -446,6 +488,19 @@ class _AggregatedLogsPageTile extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('来源: $protoLabel · reason=${group.reason} · 重复 ${group.count} 次'),
+                      if (ptrInfo?.restoredIp != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          isZh
+                              ? '反向解析目标: ${ptrInfo!.restoredIp}'
+                              : 'Reverse DNS target: ${ptrInfo!.restoredIp}',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: colorScheme.primary,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
                       if (hasPredictedBlocked) ...[
                         const SizedBox(height: 4),
                         const Text(
@@ -598,9 +653,12 @@ class _AggregatedLogsPageTile extends StatelessWidget {
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(
-                              ruleSummary.isNotEmpty
-                                  ? '$timeStr · $ruleSummary'
-                                  : timeStr,
+                              [
+                                timeStr,
+                                if (ptrInfo?.restoredIp != null)
+                                  ptrInfo!.restoredIp!,
+                                if (ruleSummary.isNotEmpty) ruleSummary,
+                              ].join(' · '),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(

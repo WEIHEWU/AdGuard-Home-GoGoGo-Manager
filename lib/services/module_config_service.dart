@@ -1853,11 +1853,13 @@ echo "ALLOW=\$allow_cnt"
     r'||oschina.net^$important',
   };
 
-  Future<List<String>> readFactoryUserRules() async {
-    if (!_isAndroid) return [];
+  Future<({List<String> rules, bool subscriptionMode})>
+      readFactoryUserRulesInfo() async {
+    if (!_isAndroid) return (rules: const <String>[], subscriptionMode: false);
     try {
       const cmd = r'''
 if [ -s /data/adb/agh/bin/default_user_rules.txt ]; then
+  echo "__SOURCE_DEFAULT_FILE__"
   cat /data/adb/agh/bin/default_user_rules.txt
 elif [ -s /data/adb/agh/backup/AdGuardHome.yaml ]; then
   awk '/^user_rules:/{f=1;next} f&&/^[a-zA-Z_]+:/{exit} f{print}' /data/adb/agh/backup/AdGuardHome.yaml | sed "s/^[[:space:]]*-[[:space:]]*//; s/^'//; s/'$//; s/^\"//; s/\"$//"
@@ -1866,13 +1868,28 @@ elif [ -s /data/adb/agh/bin/AdGuardHome.yaml ]; then
 fi
 ''';
       final result = await _runSu(cmd);
-      if (result.exitCode != 0) return [];
-      final rawLines = result.stdout
+      if (result.exitCode != 0) {
+        return (rules: const <String>[], subscriptionMode: false);
+      }
+      final allLines = result.stdout
           .toString()
           .split('\n')
           .map((e) => e.trimRight())
           .where((e) => e.trim().isNotEmpty)
           .toList();
+      final fromDefaultFile =
+          allLines.isNotEmpty && allLines.first.trim() == '__SOURCE_DEFAULT_FILE__';
+      final rawLines = fromDefaultFile ? allLines.sublist(1) : allLines;
+
+      // In Scheme A (shiyi-gogogo subscription mode), default_user_rules.txt
+      // contains only `#` comment markers and zero active rules. Do NOT inject
+      // legacy _privacyEnhancementRules back into user_rules.
+      if (fromDefaultFile &&
+          rawLines.isNotEmpty &&
+          rawLines.every((l) => l.trim().startsWith('#'))) {
+        return (rules: const <String>[], subscriptionMode: true);
+      }
+
       final List<String> cleaned = [];
       final Set<String> seen = {};
       bool hasGoogleapisAllow = false;
@@ -1899,10 +1916,14 @@ fi
           seen.add(enh.trim());
         }
       }
-      return cleaned;
+      return (rules: cleaned, subscriptionMode: false);
     } catch (_) {
-      return [];
+      return (rules: const <String>[], subscriptionMode: false);
     }
+  }
+
+  Future<List<String>> readFactoryUserRules() async {
+    return (await readFactoryUserRulesInfo()).rules;
   }
 
   Future<List<String>> readAppAllowlist() async {
@@ -2112,9 +2133,11 @@ chmod 644 /data/adb/agh/app-allow.txt
   static String resolveFilterFileName(String pathOrFile) {
     final fileName = pathOrFile.split('/').last.trim();
     const map = {
-      '1721861844.txt': 'AdGuard DNS 规则',
+      '1721861844.txt': 'GOODBYEADS 放行规则',
       '1721861846.txt': 'GOODBYEADS 规则',
       '1740000001.txt': 'AWAvenue 秋风规则',
+      '1796697949.txt': '拾遗·双模拦截规则',
+      '1796697950.txt': '拾遗·双模放行规则',
       '1.txt': 'AdGuard DNS 规则',
       '1735560833.txt': 'URLHaus 恶意域名规则',
       '8.txt': 'NoCoin 防挖矿规则',
