@@ -6,6 +6,31 @@ import 'package:adguard_home_manager/providers/app_config_provider.dart';
 import 'package:adguard_home_manager/services/module_config_service.dart';
 import 'package:adguard_home_manager/functions/snackbar.dart';
 
+/// Groups apps sharing the same positive Android Linux UID when 2+ distinct
+/// packages share that UID, because kernel iptables `--uid-owner` bypasses all
+/// packages running under the same UID together.
+Map<int, List<Map<String, String>>> buildSharedUidGroups(
+  Iterable<Map<String, dynamic>> apps,
+) {
+  final Map<int, List<Map<String, String>>> byUid = {};
+  final Map<int, Set<String>> seenPkgsByUid = {};
+  for (final app in apps) {
+    final uid = app['uid'];
+    if (uid is! int || uid <= 0) continue;
+    final pkg = (app['package'] ?? '').toString().trim();
+    if (pkg.isEmpty) continue;
+    final name = (app['name'] ?? '').toString().trim();
+    final seen = seenPkgsByUid.putIfAbsent(uid, () => <String>{});
+    if (!seen.add(pkg)) continue;
+    byUid.putIfAbsent(uid, () => <Map<String, String>>[]).add({
+      'package': pkg,
+      'name': name.isNotEmpty ? name : pkg,
+    });
+  }
+  byUid.removeWhere((_, entries) => entries.length < 2);
+  return byUid;
+}
+
 class AppAllowlistModal extends StatefulWidget {
   const AppAllowlistModal({super.key});
 
@@ -19,7 +44,9 @@ class _AppAllowlistModalState extends State<AppAllowlistModal> {
 
   bool _loading = true;
   bool _saving = false;
+  bool _showSystemApps = false;
   List<Map<String, dynamic>> _installedApps = [];
+  Map<int, List<Map<String, String>>> _sharedUidMap = {};
   Set<String> _selectedPackages = {};
   String _filter = 'all'; // 'all' or 'selected'
   String _searchQuery = '';
@@ -45,14 +72,17 @@ class _AppAllowlistModalState extends State<AppAllowlistModal> {
     setState(() => _loading = true);
     final results = await Future.wait([
       _service.readAppAllowlist(),
-      _service.getInstalledApps(forceRefresh: forceRefresh),
+      _service.getInstalledApps(
+        includeSystem: _showSystemApps,
+        forceRefresh: forceRefresh,
+      ),
     ]);
 
     final allowlist = results[0] as List<String>;
     final allowSet = allowlist.toSet();
     final installed = results[1] as List<Map<String, dynamic>>;
 
-    // Ensure allowlisted packages are present in the list even if not in third-party pm output
+    // Ensure allowlisted packages are present in the list even if not in current pm output
     final existingPkgs = installed.map((e) => e['package'] as String).toSet();
     for (final pkg in allowlist) {
       if (!existingPkgs.contains(pkg)) {
@@ -60,6 +90,7 @@ class _AppAllowlistModalState extends State<AppAllowlistModal> {
           'package': pkg,
           'name': ModuleConfigService.resolveKnownAppName(pkg),
           'uid': null,
+          'isSystem': false,
           'icon': null,
         });
       }
@@ -73,10 +104,13 @@ class _AppAllowlistModalState extends State<AppAllowlistModal> {
       return (a['name'] as String).compareTo(b['name'] as String);
     });
 
+    final sharedUidMap = buildSharedUidGroups(installed);
+
     if (!mounted) return;
     setState(() {
       _selectedPackages = allowSet;
       _installedApps = installed;
+      _sharedUidMap = sharedUidMap;
       _loading = false;
     });
   }
@@ -225,41 +259,59 @@ class _AppAllowlistModalState extends State<AppAllowlistModal> {
           // Search & Filter
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: TextField(
-                    controller: _searchController,
-                    decoration: InputDecoration(
-                      isDense: true,
-                      prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                      hintText: '搜索应用名称或包名…',
-                      suffixIcon: _searchQuery.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(Icons.clear_rounded, size: 18),
-                              onPressed: () => _searchController.clear(),
-                            )
-                          : null,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(
-                        vertical: 10,
-                        horizontal: 12,
-                      ),
+                TextField(
+                  controller: _searchController,
+                  decoration: InputDecoration(
+                    isDense: true,
+                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                    hintText: '搜索应用名称或包名…',
+                    suffixIcon: _searchQuery.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.clear_rounded, size: 18),
+                            onPressed: () => _searchController.clear(),
+                          )
+                        : null,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(
+                      vertical: 10,
+                      horizontal: 12,
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                FilterChip(
-                  label: Text('已放行 (${_selectedPackages.length})'),
-                  selected: _filter == 'selected',
-                  onSelected: (val) {
-                    HapticFeedback.selectionClick();
-                    setState(() {
-                      _filter = val ? 'selected' : 'all';
-                    });
-                  },
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    FilterChip(
+                      label: Text('已放行 (${_selectedPackages.length})'),
+                      selected: _filter == 'selected',
+                      onSelected: (val) {
+                        HapticFeedback.selectionClick();
+                        setState(() {
+                          _filter = val ? 'selected' : 'all';
+                        });
+                      },
+                    ),
+                    FilterChip(
+                      label: const Text('系统应用'),
+                      selected: _showSystemApps,
+                      onSelected: _loading
+                          ? null
+                          : (val) {
+                              HapticFeedback.selectionClick();
+                              setState(() {
+                                _showSystemApps = val;
+                              });
+                              _loadData();
+                            },
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -291,7 +343,22 @@ class _AppAllowlistModalState extends State<AppAllowlistModal> {
                           final pkg = app['package'] as String? ?? '';
                           final name = app['name'] as String? ?? pkg;
                           final iconBytes = app['icon'] as Uint8List?;
+                          final isSystem = app['isSystem'] == true;
+                          final uid = app['uid'] is int ? app['uid'] as int : null;
                           final isChecked = _selectedPackages.contains(pkg);
+                          final sharedPeers = (uid != null &&
+                                  _sharedUidMap.containsKey(uid))
+                              ? _sharedUidMap[uid]!
+                                  .where((e) => e['package'] != pkg)
+                                  .map((e) => e['name'] ?? e['package'] ?? '')
+                                  .where((e) => e.isNotEmpty)
+                                  .toList()
+                              : const <String>[];
+                          final String? sharedUidHint = sharedPeers.isNotEmpty
+                              ? '与 ${sharedPeers.take(2).join('、')}'
+                                  '${sharedPeers.length > 2 ? ' 等 ${sharedPeers.length} 个应用' : ''}'
+                                  ' 共享 UID ($uid)，放行将同步生效'
+                              : null;
 
                           return RepaintBoundary(
                             child: CheckboxListTile(
@@ -330,26 +397,86 @@ class _AppAllowlistModalState extends State<AppAllowlistModal> {
                                         ),
                                       ),
                                     ),
-                              title: Text(
-                                name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: isChecked
-                                      ? FontWeight.bold
-                                      : FontWeight.normal,
-                                ),
+                              title: Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: isChecked
+                                            ? FontWeight.bold
+                                            : FontWeight.normal,
+                                      ),
+                                    ),
+                                  ),
+                                  if (isSystem) ...[
+                                    const SizedBox(width: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 5,
+                                        vertical: 1,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: colorScheme
+                                            .secondaryContainer
+                                            .withValues(alpha: 0.7),
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: Text(
+                                        '系统',
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w600,
+                                          color: colorScheme
+                                              .onSecondaryContainer,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
                               ),
-                              subtitle: Text(
-                                pkg,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: colorScheme.onSurfaceVariant,
-                                ),
-                              ),
+                              subtitle: sharedUidHint == null
+                                  ? Text(
+                                      pkg,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: colorScheme.onSurfaceVariant,
+                                      ),
+                                    )
+                                  : Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          pkg,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: colorScheme.onSurfaceVariant,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          sharedUidHint,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: isChecked
+                                                ? colorScheme.tertiary
+                                                : colorScheme.onSurfaceVariant
+                                                    .withValues(alpha: 0.85),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                               onChanged: (val) {
                                 HapticFeedback.selectionClick();
                                 setState(() {

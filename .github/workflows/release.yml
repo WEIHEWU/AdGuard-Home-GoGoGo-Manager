@@ -24,7 +24,7 @@ jobs:
         run: |
           case "${GITHUB_REF_NAME:-}" in
             v*) VERSION_TAG="$GITHUB_REF_NAME" ;;
-            *)  VERSION_TAG="v2.24.31" ;;
+            *)  VERSION_TAG="v2.24.32" ;;
           esac
           case "$VERSION_TAG" in
             *-rc*|*beta*|*candidate*) IS_PRERELEASE="true"; MAKE_LATEST="false"; TITLE_SUFFIX=" (Pre-release)" ;;
@@ -48,14 +48,14 @@ jobs:
 
             **AdGuard-Home-GoGoGo Manager - 专为 [AdGuard-Home-GoGoGo](https://github.com/WEIHEWU/AdGuard-Home-GoGoGo) 打造的轻量现代化 Android 控制面板**（桌面名称：`AdGuard Home GoGoGo`，快捷磁贴：`AGH GoGoGo`，包名：`com.wu.adgogogo`）。
 
-            > ✅ **验证状态**：`flutter analyze --no-pub --no-fatal-infos`（0 error / 0 warning）、全量 64 项单元与 Widget 测试及 `arm64-v8a` 混淆 Release APK（`2.24.31+201`，`8,877,002 B`，SHA-256: `9ed1c6847858258c18a03cce000eddc4fcdb4c293a23e538139fe679ec134cfc`）核验通过。
+            > ✅ **验证状态**：`flutter analyze --no-pub --no-fatal-infos`（0 error / 0 warning）、全量 67 项单元与 Widget 测试及 `arm64-v8a` 混淆 Release APK（`2.24.32+202`，`8,883,038 B`，SHA-256: `220779eb1c663d63d7650a4870392c641ce3ab8de130954d5a49c2429aa80875`）核验通过。
 
             #### 本次更新内容
-            - **日志页 IPv4 / IPv6 `PTR`「反向 DNS」标记与 IP 还原**：自动识别 `.in-addr.arpa` / `.ip6.arpa` 反向解析并在列表副标题与详情弹窗还原真实 IPv4 / IPv6（底层规则写入仍严格保持原始 `.arpa` 域名，确保拦截/放行规则生效）；
-            - **一键放行/拦截支持安全「撤销」**：日志单条与聚合详情页执行一键放行/拦截后，底部提示条提供「撤销」按钮，基于操作前规则快照 + `expected_revision` CAS 校验原子还原（若期间发生并发修改自动拒绝防覆盖）；
-            - **适配「拾遗·双模净化版」内置订阅**：补齐 `1796697949.txt` / `1796697950.txt` 诊断与检索规则名映射，适配清空默认 `user_rules` 后的「恢复默认规则」流程（兼容旧版模块），并补齐 Android 12+ 启动背景配置。
+            - **应用放行名单新增「系统应用」筛选开关**：默认保持关闭不加载系统应用图标（零启动/内存额外开销），按需点击「系统应用」筛选标签即可快速搜索并勾选 Android Auto、Google Play 服务、系统组件等系统应用，无需手敲包名，且支持 60 秒独立内存缓存；
+            - **新增「共享 UID 应用关联放行」提示**：当所选应用与其他已安装应用共享同一 Android Linux UID 时，列表项自动给出关联放行提示（`与 xxx 共享 UID，放行将同步生效`），透明展示内核 `--uid-owner` 实际生效范围；
+            - **优化搜索与筛选布局及 Root 回退识别**：应用放行弹窗改为独立搜索框 + 紧凑双标签栏（`已放行` / `系统应用`），并完善 Root `pm` 回退路径的 UID 与系统应用识别。
 
             #### 升级提示
-            - 覆盖安装 Manager APK（`2.24.31+201`）或直接刷入模块 `v20261209.1` 即可自动完成更新。
+            - 覆盖安装 Manager APK（`2.24.32+202`）或直接刷入模块 `v20261216.1` 即可自动完成更新。
           files: |
             releases/AdGuardHomeManager.apk

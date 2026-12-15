@@ -354,6 +354,8 @@ class ModuleConfigService {
   static DateTime? _cachedProxyUrlTime;
   static List<Map<String, dynamic>>? _cachedApps;
   static DateTime? _cachedAppsTime;
+  static List<Map<String, dynamic>>? _cachedAppsWithSystem;
+  static DateTime? _cachedAppsWithSystemTime;
   static String? _cachedSuBin;
   static Future<String?>? _inFlightSuProbe;
   static Future<FirewallReloadResult>? _inFlightRepairOp;
@@ -411,6 +413,8 @@ class ModuleConfigService {
     _cachedProxyUrlTime = null;
     _cachedApps = null;
     _cachedAppsTime = null;
+    _cachedAppsWithSystem = null;
+    _cachedAppsWithSystemTime = null;
     _cachedSuBin = null;
     _inFlightSuProbe = null;
     _inFlightRepairOp = null;
@@ -2012,13 +2016,14 @@ chmod 644 /data/adb/agh/app-allow.txt
     bool forceRefresh = false,
   }) async {
     if (!_isAndroid) return [];
+    final cachedList = includeSystem ? _cachedAppsWithSystem : _cachedApps;
+    final cachedAt =
+        includeSystem ? _cachedAppsWithSystemTime : _cachedAppsTime;
     if (!forceRefresh &&
-        !includeSystem &&
-        _cachedApps != null &&
-        _cachedAppsTime != null &&
-        DateTime.now().difference(_cachedAppsTime!) <
-            const Duration(seconds: 60)) {
-      return _cachedApps!
+        cachedList != null &&
+        cachedAt != null &&
+        DateTime.now().difference(cachedAt) < const Duration(seconds: 60)) {
+      return cachedList
           .map((e) => Map<String, dynamic>.from(e))
           .toList();
     }
@@ -2042,16 +2047,21 @@ chmod 644 /data/adb/agh/app-allow.txt
                 : resolveKnownAppName(pkg);
             final icon = item['icon'] is Uint8List ? item['icon'] as Uint8List : null;
             final uid = item['uid'] is int ? item['uid'] as int : null;
+            final isSystem = item['isSystem'] == true;
             apps.add({
               'package': pkg,
               'name': name,
               'uid': uid,
+              'isSystem': isSystem,
               'icon': icon,
             });
           }
         }
         apps.sort((a, b) => (a['name'] as String).compareTo(b['name'] as String));
-        if (!includeSystem) {
+        if (includeSystem) {
+          _cachedAppsWithSystem = apps;
+          _cachedAppsWithSystemTime = DateTime.now();
+        } else {
           _cachedApps = apps;
           _cachedAppsTime = DateTime.now();
         }
@@ -2062,28 +2072,49 @@ chmod 644 /data/adb/agh/app-allow.txt
     }
 
     try {
-      final result = await _runSu(
-        'pm list packages -3 2>/dev/null || pm list packages 2>/dev/null',
-      );
+      final cmd = includeSystem
+          ? '{ pm list packages -s 2>/dev/null | sed "s/^package:/__SYS__:/"; cmd package list packages -U 2>/dev/null || pm list packages -U 2>/dev/null || pm list packages 2>/dev/null; }'
+          : 'cmd package list packages -3 -U 2>/dev/null || pm list packages -3 -U 2>/dev/null || pm list packages -3 2>/dev/null || pm list packages 2>/dev/null';
+      final result = await _runSu(cmd);
       if (result.exitCode != 0) return [];
       final lines = result.stdout.toString().split('\n');
+      final Set<String> systemPkgs = {};
+      final Set<String> seenPkgs = {};
       final List<Map<String, dynamic>> apps = [];
       for (final raw in lines) {
-        var pkg = raw.trim();
+        final line = raw.trim();
+        if (line.isEmpty) continue;
+        if (line.startsWith('__SYS__:')) {
+          final sysPkg = line.substring('__SYS__:'.length).trim();
+          if (sysPkg.isNotEmpty) systemPkgs.add(sysPkg);
+          continue;
+        }
+        final parts = line.split(RegExp(r'\s+'));
+        var pkg = parts.first.trim();
         if (pkg.startsWith('package:')) {
           pkg = pkg.substring('package:'.length).trim();
         }
-        if (pkg.isNotEmpty) {
-          apps.add({
-            'package': pkg,
-            'name': resolveKnownAppName(pkg),
-            'uid': null,
-            'icon': null,
-          });
+        if (pkg.isEmpty || !seenPkgs.add(pkg)) continue;
+        int? uid;
+        for (final token in parts.skip(1)) {
+          if (token.startsWith('uid:')) {
+            uid = int.tryParse(token.substring(4).trim());
+            break;
+          }
         }
+        apps.add({
+          'package': pkg,
+          'name': resolveKnownAppName(pkg),
+          'uid': uid,
+          'isSystem': systemPkgs.contains(pkg),
+          'icon': null,
+        });
       }
       apps.sort((a, b) => (a['name'] as String).compareTo(b['name'] as String));
-      if (!includeSystem) {
+      if (includeSystem) {
+        _cachedAppsWithSystem = apps;
+        _cachedAppsWithSystemTime = DateTime.now();
+      } else {
         _cachedApps = apps;
         _cachedAppsTime = DateTime.now();
       }
