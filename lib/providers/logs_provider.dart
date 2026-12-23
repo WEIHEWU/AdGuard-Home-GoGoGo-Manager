@@ -92,13 +92,20 @@ class LogsProvider with ChangeNotifier {
       notifyListeners();
     }
 
-    final resStatus = responseStatus ?? _selectedResultStatus;
+    final rawStatus = responseStatus ?? _selectedResultStatus;
+    final String? sniReason = switch (rawStatus) {
+      'sni_blocked' => 'FilteredSNI',
+      'sni_processed' => 'NotFilteredSNI',
+      _ => null,
+    };
+    final resStatus = sniReason != null ? null : rawStatus;
     final search = searchText ?? _searchText;
 
     final result = await _serversProvider!.apiClient2!.getLogs(
       count: maxRingBufferEntries,
       offset: 0,
       responseStatus: resStatus,
+      reason: sniReason,
       search: search,
     );
 

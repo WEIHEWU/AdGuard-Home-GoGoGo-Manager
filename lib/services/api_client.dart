@@ -104,6 +104,7 @@ class ApiClientV2 {
     int? offset,
     DateTime? olderThan,
     String? responseStatus,
+    String? reason,
     String? search,
   }) async {
     final qParams = <String, String>{
@@ -112,6 +113,7 @@ class ApiClientV2 {
       if (olderThan != null) 'older_than': olderThan.toIso8601String(),
       if (responseStatus != null && responseStatus.isNotEmpty)
         'response_status': responseStatus,
+      if (reason != null && reason.isNotEmpty) 'reason': reason,
       if (search != null && search.isNotEmpty) 'search': search,
     };
     final path = Uri(

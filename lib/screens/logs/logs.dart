@@ -176,6 +176,7 @@ class _LogsState extends State<Logs> {
                   MapEntry('all', '全部'),
                   MapEntry('blocked', '已拦截'),
                   MapEntry('processed', '已放行'),
+                  MapEntry('sni_blocked', 'SNI 拦截'),
                 ])
                   Padding(
                     padding: const EdgeInsets.only(right: 8),

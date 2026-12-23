@@ -135,6 +135,7 @@ class _FakeFilteringAndLogsApiClient extends ApiClientV2 {
     int? offset,
     DateTime? olderThan,
     String? responseStatus,
+    String? reason,
     String? search,
   }) async {
     if (logsToReturn == null) {
