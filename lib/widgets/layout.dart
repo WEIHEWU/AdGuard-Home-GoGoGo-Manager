@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:flutter_miuix/miuix.dart';
 import 'package:adguard_home_manager/l10n/app_localizations.dart';
 
+import 'package:adguard_home_manager/widgets/liquid_glass/liquid_glass_dock.dart';
 import 'package:adguard_home_manager/widgets/system_ui_overlay_style.dart';
 import 'package:adguard_home_manager/providers/app_config_provider.dart';
 import 'package:adguard_home_manager/config/app_screens.dart';
@@ -25,6 +26,7 @@ class Layout extends StatelessWidget {
     final currentIndex = appConfigProvider.selectedScreen < screens.length
         ? appConfigProvider.selectedScreen
         : 0;
+    final glassEnabled = appConfigProvider.liquidGlassEnabled;
 
     String translatedName(String key) {
       switch (key) {
@@ -43,20 +45,32 @@ class Layout extends StatelessWidget {
 
     return OverlayStyle(
       child: Scaffold(
+        extendBody: glassEnabled,
         body: screens[currentIndex].child,
-        bottomNavigationBar: MiuixNavigationBar(
-          children: screens
-              .asMap()
-              .entries
-              .map((screen) => MiuixNavigationBarItem(
-                    selected: currentIndex == screen.key,
-                    onPressed: () =>
-                        appConfigProvider.setSelectedScreen(screen.key),
-                    icon: Icon(screen.value.icon),
-                    label: translatedName(screen.value.name),
-                  ))
-              .toList(growable: false),
-        ),
+        bottomNavigationBar: glassEnabled
+            ? LiquidGlassDock(
+                currentIndex: currentIndex,
+                onSelected: appConfigProvider.setSelectedScreen,
+                items: screens
+                    .map((screen) => LiquidGlassDockItem(
+                          icon: screen.icon,
+                          label: translatedName(screen.name),
+                        ))
+                    .toList(growable: false),
+              )
+            : MiuixNavigationBar(
+                children: screens
+                    .asMap()
+                    .entries
+                    .map((screen) => MiuixNavigationBarItem(
+                          selected: currentIndex == screen.key,
+                          onPressed: () =>
+                              appConfigProvider.setSelectedScreen(screen.key),
+                          icon: Icon(screen.value.icon),
+                          label: translatedName(screen.value.name),
+                        ))
+                    .toList(growable: false),
+              ),
       ),
     );
   }

@@ -10,7 +10,7 @@ class AppConfigProvider with ChangeNotifier {
   AppConfigProvider({required this.sharedPreferencesInstance});
 
   static const String appVersion =
-      String.fromEnvironment('FLUTTER_BUILD_NAME', defaultValue: '2.24.33');
+      String.fromEnvironment('FLUTTER_BUILD_NAME', defaultValue: '2.25.0');
 
   int _selectedScreen = 0;
   bool _showingSnackbar = false;
@@ -18,6 +18,7 @@ class AppConfigProvider with ChangeNotifier {
   String? _selectedLanguage;
   int _selectedFiltersTab = 0;
   String _moduleHttpAddress = '';
+  bool _liquidGlassEnabled = true;
 
   final bool useThemeColorForStatus = false;
 
@@ -46,6 +47,20 @@ class AppConfigProvider with ChangeNotifier {
   bool get showingSnackbar => _showingSnackbar;
 
   String get moduleHttpAddress => _moduleHttpAddress;
+
+  bool get liquidGlassEnabled => _liquidGlassEnabled;
+
+  Future<bool> setLiquidGlassEnabled(bool value) async {
+    if (_liquidGlassEnabled == value) return true;
+    try {
+      await sharedPreferencesInstance.setBool('liquidGlassEnabled', value);
+      _liquidGlassEnabled = value;
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
 
   void setSelectedFiltersTab(int tab, {bool notify = false}) {
     if (_selectedFiltersTab == tab) return;
@@ -126,5 +141,7 @@ class AppConfigProvider with ChangeNotifier {
     _selectedLanguage = sharedPreferencesInstance.getString('selectedLanguage');
     _moduleHttpAddress =
         sharedPreferencesInstance.getString('moduleHttpAddress') ?? '';
+    _liquidGlassEnabled =
+        sharedPreferencesInstance.getBool('liquidGlassEnabled') ?? true;
   }
 }

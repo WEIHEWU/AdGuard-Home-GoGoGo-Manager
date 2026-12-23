@@ -9,6 +9,9 @@ import 'package:adguard_home_manager/l10n/app_localizations.dart';
 import 'package:adguard_home_manager/classes/process_modal.dart';
 import 'package:adguard_home_manager/screens/logs/log_tile.dart';
 import 'package:adguard_home_manager/widgets/floating_search_bar.dart';
+import 'package:adguard_home_manager/widgets/liquid_glass/liquid_glass_app_bar.dart';
+import 'package:adguard_home_manager/widgets/liquid_glass/liquid_glass_skeleton.dart';
+import 'package:adguard_home_manager/widgets/liquid_glass/liquid_glass_surface.dart';
 import 'package:adguard_home_manager/widgets/log_status_indicator.dart';
 import 'package:adguard_home_manager/widgets/options_menu.dart';
 import 'package:adguard_home_manager/widgets/rule_provenance_badge.dart';
@@ -111,6 +114,10 @@ class _LogsState extends State<Logs> {
   Widget build(BuildContext context) {
     final logsProvider = Provider.of<LogsProvider>(context);
     final filteringProvider = Provider.of<FilteringProvider>(context);
+    final glassEnabled = isLiquidGlassEnabled(context);
+    final mqBottom = MediaQuery.paddingOf(context).bottom;
+    final EdgeInsets? listBottomPadding =
+        glassEnabled && mqBottom > 0 ? EdgeInsets.only(bottom: mqBottom + 16) : null;
     final l10n = AppLocalizations.of(context)!;
     final colorScheme = Theme.of(context).colorScheme;
     final items = logsProvider.logsData?.data ?? const [];
@@ -145,6 +152,7 @@ class _LogsState extends State<Logs> {
       appBar: AppBar(
         centerTitle: false,
         title: Text(l10n.logs),
+        flexibleSpace: LiquidGlassAppBarBackdrop(enabled: glassEnabled),
         actions: [
           IconButton(
             key: _searchButtonKey,
@@ -240,22 +248,24 @@ class _LogsState extends State<Logs> {
       body: RefreshIndicator(
         onRefresh: () => logsProvider.fetchLogs(showLoading: false),
         child: switch (logsProvider.loadStatus) {
-          LoadStatus.loading => Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const CircularProgressIndicator(),
-                  const SizedBox(height: 24),
-                  Text(
-                    l10n.loadingLogs,
-                    style: TextStyle(
-                      fontSize: 18,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
+          LoadStatus.loading => glassEnabled
+              ? const ListSkeletonView()
+              : Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const CircularProgressIndicator(),
+                      const SizedBox(height: 24),
+                      Text(
+                        l10n.loadingLogs,
+                        style: TextStyle(
+                          fontSize: 18,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            ),
+                ),
           LoadStatus.loaded => items.isEmpty
               ? ListView(
                   physics: const AlwaysScrollableScrollPhysics(),
@@ -277,6 +287,7 @@ class _LogsState extends State<Logs> {
               : _aggregateDuplicates
                   ? ListView.builder(
                       physics: const AlwaysScrollableScrollPhysics(),
+                      padding: listBottomPadding,
                       itemCount: aggregated.length,
                       addAutomaticKeepAlives: false,
                       itemBuilder: (context, index) {
@@ -299,6 +310,7 @@ class _LogsState extends State<Logs> {
                     )
                   : ListView.builder(
                       physics: const AlwaysScrollableScrollPhysics(),
+                      padding: listBottomPadding,
                       itemCount: items.length,
                       addAutomaticKeepAlives: false,
                       itemBuilder: (context, index) {

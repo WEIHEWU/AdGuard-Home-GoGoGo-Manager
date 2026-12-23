@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import 'package:adguard_home_manager/providers/app_config_provider.dart';
 import 'package:adguard_home_manager/constants/enums.dart';
+import 'package:adguard_home_manager/widgets/liquid_glass/liquid_glass_surface.dart';
 
 class CustomTabContentList extends StatelessWidget {
   final Widget Function() loadingGenerator;
@@ -45,19 +46,27 @@ class CustomTabContentList extends StatelessWidget {
     this.itemExtent,
   });
 
-  Widget _buildFab({required bool isNestedSliver}) {
+  Widget _buildFab(BuildContext context, {required bool isNestedSliver}) {
     if (fab == null) return const SizedBox.shrink();
+    final glassEnabled = isLiquidGlassEnabled(context);
+    final mqBottom = MediaQuery.paddingOf(context).bottom;
+    // When `isNestedSliver` is true, `SafeArea(child: fab!)` already applies `mqBottom`,
+    // so only add a small breathing offset (8px) above the floating dock.
+    final dockLift = glassEnabled && mqBottom > 0
+        ? (isNestedSliver ? 8.0 : mqBottom + 8.0)
+        : 0.0;
 
     Widget buildPositioned(bool visible, bool showingSnackbar) {
-      final double shownBottom = isNestedSliver
-          ? (showingSnackbar ? 90 : 20)
-          : (showingSnackbar ? 70 : 20);
+      final double shownBottom = (isNestedSliver
+              ? (showingSnackbar ? 90 : 20)
+              : (showingSnackbar ? 70 : 20)) +
+          dockLift;
       final double hiddenBottom =
           isNestedSliver ? (heightFabHidden ?? -90) : (heightFabHidden ?? -70);
 
       return AnimatedPositioned(
-        duration: const Duration(milliseconds: 100),
-        curve: Curves.easeInOut,
+        duration: const Duration(milliseconds: 160),
+        curve: Curves.easeOutCubic,
         bottom: visible ? shownBottom : hiddenBottom,
         right: 20,
         child: isNestedSliver ? SafeArea(child: fab!) : fab!,
@@ -96,13 +105,20 @@ class CustomTabContentList extends StatelessWidget {
                 children: [
                   ListView.builder(
                     controller: scrollController,
-                    padding: listPadding,
+                    padding: (listPadding ?? EdgeInsets.zero).add(
+                      EdgeInsets.only(
+                        bottom: LiquidGlassMetrics.bottomScrollPadding(
+                          context,
+                          liquidGlass: isLiquidGlassEnabled(context),
+                        ),
+                      ),
+                    ),
                     itemExtent: itemExtent,
                     itemCount: itemsCount,
                     addAutomaticKeepAlives: false,
                     itemBuilder: (context, index) => contentWidget(index),
                   ),
-                  _buildFab(isNestedSliver: false),
+                  _buildFab(context, isNestedSliver: false),
                 ],
               ),
             );
@@ -111,7 +127,7 @@ class CustomTabContentList extends StatelessWidget {
               child: Stack(
                 children: [
                   noData,
-                  _buildFab(isNestedSliver: false),
+                  _buildFab(context, isNestedSliver: false),
                 ],
               ),
             );
@@ -154,11 +170,19 @@ class CustomTabContentList extends StatelessWidget {
                           hasScrollBody: false,
                           child: noData,
                         ),
+                      SliverToBoxAdapter(
+                        child: SizedBox(
+                          height: LiquidGlassMetrics.bottomScrollPadding(
+                            context,
+                            liquidGlass: isLiquidGlassEnabled(context),
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),
               ),
-              _buildFab(isNestedSliver: true),
+              _buildFab(context, isNestedSliver: true),
             ],
           );
         }

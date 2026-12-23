@@ -45,18 +45,32 @@ ColorScheme miuixColorScheme(MiuixColors colors, Brightness brightness) {
 
 /// 由 MIUIX 配色生成的 Material 主题。
 ///
-/// HyperOS 观感的关键：平面化（无 elevation / surfaceTint）、更大的圆角、
-/// 统一的 MIUI 配色，以及接近 MIUI 的开关 / 输入框 / 弹窗样式。
-ThemeData miuixThemeData(MiuixColors colors, Brightness brightness) {
+/// 当 [liquidGlass] 为 `true` 时，叠加克制液态玻璃视觉层级（更细腻的 1px 高光描边、
+/// 胶囊圆角与通透弹窗底座）；为 `false` 时保留经典平面 HyperOS / MIUIX 风格。
+ThemeData miuixThemeData(
+  MiuixColors colors,
+  Brightness brightness, {
+  bool liquidGlass = true,
+}) {
   final scheme = miuixColorScheme(colors, brightness);
+  final isDark = brightness == Brightness.dark;
+  final glassBorder = BorderSide(
+    color: isDark
+        ? Colors.white.withValues(alpha: 0.12)
+        : colors.outline.withValues(alpha: 0.35),
+    width: 0.8,
+  );
+  final glassBg = liquidGlass
+      ? (isDark ? const Color(0xFF0D0F14) : const Color(0xFFF3F5F9))
+      : colors.background;
 
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
-    scaffoldBackgroundColor: colors.background,
-    canvasColor: colors.background,
+    scaffoldBackgroundColor: glassBg,
+    canvasColor: glassBg,
     appBarTheme: AppBarThemeData(
-      backgroundColor: colors.background,
+      backgroundColor: liquidGlass ? Colors.transparent : colors.background,
       foregroundColor: colors.onBackground,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
@@ -70,19 +84,33 @@ ThemeData miuixThemeData(MiuixColors colors, Brightness brightness) {
       ),
     ),
     cardTheme: CardThemeData(
-      color: colors.surfaceContainerHigh,
+      color: liquidGlass
+          ? (isDark
+              ? colors.surfaceContainerHigh.withValues(alpha: 0.82)
+              : colors.surface.withValues(alpha: 0.88))
+          : colors.surfaceContainerHigh,
       surfaceTintColor: Colors.transparent,
       shadowColor: Colors.transparent,
       elevation: 0,
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: liquidGlass ? glassBorder : BorderSide.none,
+      ),
     ),
     dialogTheme: DialogThemeData(
-      backgroundColor: colors.surfaceContainerHigh,
+      backgroundColor: liquidGlass
+          ? (isDark
+              ? colors.surfaceContainerHigh.withValues(alpha: 0.94)
+              : colors.surface.withValues(alpha: 0.95))
+          : colors.surfaceContainerHigh,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(28),
+        side: liquidGlass ? glassBorder : BorderSide.none,
+      ),
       titleTextStyle: TextStyle(
         fontSize: 20,
         fontWeight: FontWeight.w600,
@@ -95,21 +123,37 @@ ThemeData miuixThemeData(MiuixColors colors, Brightness brightness) {
       ),
     ),
     bottomSheetTheme: BottomSheetThemeData(
-      backgroundColor: colors.surfaceContainerHigh,
-      modalBackgroundColor: colors.surfaceContainerHigh,
+      backgroundColor: liquidGlass
+          ? (isDark
+              ? colors.surfaceContainerHigh.withValues(alpha: 0.94)
+              : colors.surface.withValues(alpha: 0.95))
+          : colors.surfaceContainerHigh,
+      modalBackgroundColor: liquidGlass
+          ? (isDark
+              ? colors.surfaceContainerHigh.withValues(alpha: 0.94)
+              : colors.surface.withValues(alpha: 0.95))
+          : colors.surfaceContainerHigh,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       modalElevation: 0,
       dragHandleColor: colors.dividerLine,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        side: liquidGlass ? glassBorder : BorderSide.none,
       ),
     ),
     popupMenuTheme: PopupMenuThemeData(
-      color: colors.surfaceContainerHigh,
+      color: liquidGlass
+          ? (isDark
+              ? colors.surfaceContainerHigh.withValues(alpha: 0.94)
+              : colors.surface.withValues(alpha: 0.96))
+          : colors.surfaceContainerHigh,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: liquidGlass ? glassBorder : BorderSide.none,
+      ),
       textStyle: TextStyle(color: colors.onSurface, fontSize: 15),
     ),
     drawerTheme: DrawerThemeData(
@@ -161,12 +205,18 @@ ThemeData miuixThemeData(MiuixColors colors, Brightness brightness) {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     ),
     chipTheme: ChipThemeData(
-      backgroundColor: colors.surfaceContainerHigh,
+      backgroundColor: liquidGlass
+          ? (isDark
+              ? Colors.white.withValues(alpha: 0.08)
+              : colors.surface.withValues(alpha: 0.85))
+          : colors.surfaceContainerHigh,
       selectedColor: colors.primaryContainer,
-      side: BorderSide.none,
+      side: liquidGlass ? glassBorder : BorderSide.none,
       elevation: 0,
       pressElevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(liquidGlass ? 20 : 12),
+      ),
       labelStyle: TextStyle(color: colors.onSurface, fontSize: 14),
       secondaryLabelStyle: TextStyle(
         color: colors.onPrimaryContainer,

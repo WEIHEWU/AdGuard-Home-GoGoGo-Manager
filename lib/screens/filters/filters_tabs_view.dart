@@ -10,6 +10,8 @@ import 'package:adguard_home_manager/providers/filtering_provider.dart';
 import 'package:adguard_home_manager/constants/enums.dart';
 import 'package:adguard_home_manager/models/filtering.dart';
 import 'package:adguard_home_manager/providers/app_config_provider.dart';
+import 'package:adguard_home_manager/widgets/liquid_glass/liquid_glass_app_bar.dart';
+import 'package:adguard_home_manager/widgets/liquid_glass/liquid_glass_surface.dart';
 
 class FiltersTabsView extends StatefulWidget {
   final AppConfigProvider appConfigProvider;
@@ -64,6 +66,7 @@ class _FiltersTabsViewState extends State<FiltersTabsView>
   @override
   Widget build(BuildContext context) {
     final filteringProvider = Provider.of<FilteringProvider>(context);
+    final glassEnabled = isLiquidGlassEnabled(context);
     final width = MediaQuery.of(context).size.width;
     final l10n = AppLocalizations.of(context)!;
 
@@ -71,6 +74,7 @@ class _FiltersTabsViewState extends State<FiltersTabsView>
       appBar: AppBar(
         title: Text(l10n.filters),
         centerTitle: false,
+        flexibleSpace: LiquidGlassAppBarBackdrop(enabled: glassEnabled),
         actions: widget.actions,
         surfaceTintColor: isDesktop(width) ? Colors.transparent : null,
         bottom: TabBar(

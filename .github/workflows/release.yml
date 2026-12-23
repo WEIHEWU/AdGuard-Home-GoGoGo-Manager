@@ -24,7 +24,7 @@ jobs:
         run: |
           case "${GITHUB_REF_NAME:-}" in
             v*) VERSION_TAG="$GITHUB_REF_NAME" ;;
-            *)  VERSION_TAG="v2.24.33" ;;
+            *)  VERSION_TAG="v2.25.0" ;;
           esac
           case "$VERSION_TAG" in
             *-rc*|*beta*|*candidate*) IS_PRERELEASE="true"; MAKE_LATEST="false"; TITLE_SUFFIX=" (Pre-release)" ;;
@@ -48,13 +48,15 @@ jobs:
 
             **AdGuard-Home-GoGoGo Manager - 专为 [AdGuard-Home-GoGoGo](https://github.com/WEIHEWU/AdGuard-Home-GoGoGo) 打造的轻量现代化 Android 控制面板**（桌面名称：`AdGuard Home GoGoGo`，快捷磁贴：`AGH GoGoGo`，包名：`com.wu.adgogogo`）。
 
-            > ✅ **验证状态**：`flutter analyze --no-pub --no-fatal-infos`（0 error / 0 warning）、全量 69 项单元与 Widget 测试及 `arm64-v8a` 混淆 Release APK（`2.24.33+203`，`8,884,478 B`，SHA-256: `20cd566a61fc33ccc4b05b18594b337d22aacbd2cc99d1f060a8bf3ef14d24a9`）核验通过。
+            > ✅ **验证状态**：`flutter analyze --no-pub --no-fatal-infos`（0 error / 0 warning）、全量 73 项单元与 Widget 测试及 `arm64-v8a` 混淆 Release APK（`2.25.0+204`，`8,924,927 B`，SHA-256: `0b6757399c5a696cd4bfcb5137c9351c1d156ff331506daa9b36efc62b8e2fcc`）核验通过。
 
             #### 本次更新内容
-            - **查询日志新增「SNI 拦截」服务端精确筛选标签**：`ApiClientV2.getLogs()` 支持透传 `reason` 查询参数；在查询日志页顶部新增「SNI 拦截」筛选标签，点击直接下发 `reason=FilteredSNI`（并按 Core 契约自动省略互斥的 `response_status`），无需在普通 DNS 拦截记录中人工翻找 NFQUEUE 首包阻断事件；
-            - **配套 Core `v2026-12-23` 零常驻按需 `netd` 分应用白名单放行**：应用放行名单勾选保存后，底层同步放行直连 DNS 与 Android 系统 `netd` 代理查询，全链路生效零后台耗电。
+            - **全新「克制液态玻璃」视觉体系与原生 GLSL 边缘折射引擎**：基于 Flutter 3.47 Impeller 原生 `ImageFilter.shader` 实现 `shaders/liquid_glass.frag` 片元着色器（圆角矩形 SDF 凸透镜边缘折射 + 轻微 RGB 色散 + `~1.2px` 五点十字微模糊 + 方向性高光细亮边），静止状态零后台耗电、无花哨常驻背景动画，低端机或非 Impeller 环境自动优雅降级为通透毛玻璃；
+            - **悬浮液态玻璃底栏（参考酷安底栏）**：底部胶囊悬浮留白、`extendBody` 真实透出滚动内容；按住或横向拖动时弹簧弹出放大折射透镜，按速度微拉伸形变、跨 Tab 轻震反馈，松手以欠阻尼弹簧（`k=260, ζ=0.55`）过冲吸附至目标页；
+            - **全页面质感与交互动效精修**：新增异步横纵双弹簧果冻开关（`LiquidGlassSwitch`，`k=250, ζ_x=0.6, ζ_y=0.7`）、首页大标题滚动收缩毛玻璃顶栏（`LiquidGlassSliverAppBar`）、首页/日志扫光骨架屏加载态（`LiquidGlassSkeleton`）、液态玻璃悬浮搜索胶囊（`FloatingSearchBar`）与带微按压反馈的等宽数字统计玻璃卡片；
+            - **设置页保留外观与主题双开关**：在「设置 → 外观与视觉」提供「液态玻璃界面」（默认开启，可一键实时热切回经典扁平 MIUIX）与「深浅色主题（跟随系统 / 浅色 / 深色）」快捷切换。
 
             #### 升级提示
-            - 覆盖安装 Manager APK（`2.24.33+203`）或直接刷入模块 `v20261223.1` 即可自动完成更新。
+            - 直接覆盖安装 Manager APK（`2.25.0+204`）即可体验全新液态玻璃界面。
           files: |
             releases/AdGuardHomeManager.apk

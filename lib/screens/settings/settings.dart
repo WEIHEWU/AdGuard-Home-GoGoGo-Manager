@@ -6,6 +6,9 @@ import 'package:adguard_home_manager/screens/settings/dns/dns.dart';
 import 'package:adguard_home_manager/screens/settings/module/app_allowlist_modal.dart';
 import 'package:adguard_home_manager/widgets/section_label.dart';
 import 'package:adguard_home_manager/widgets/custom_list_tile.dart';
+import 'package:adguard_home_manager/widgets/liquid_glass/liquid_glass_app_bar.dart';
+import 'package:adguard_home_manager/widgets/liquid_glass/liquid_glass_surface.dart';
+import 'package:adguard_home_manager/widgets/liquid_glass/liquid_glass_switch.dart';
 import 'package:adguard_home_manager/functions/snackbar.dart';
 import 'package:adguard_home_manager/widgets/module_diagnostics_sheet.dart';
 import 'package:adguard_home_manager/providers/filtering_provider.dart';
@@ -612,12 +615,21 @@ class _SettingsWidgetState extends State<Settings> {
     final isZh = Localizations.localeOf(context).languageCode.startsWith('zh');
     final allowlistCount = (_diag['allowlistCount'] as int?) ?? 0;
 
+    final glassEnabled = appConfigProvider.liquidGlassEnabled;
+
     return Scaffold(
       appBar: AppBar(
         centerTitle: false,
         title: Text(l10n.settings),
+        flexibleSpace: LiquidGlassAppBarBackdrop(enabled: glassEnabled),
       ),
       body: ListView(
+        padding: EdgeInsets.only(
+          bottom: LiquidGlassMetrics.bottomScrollPadding(
+            context,
+            liquidGlass: appConfigProvider.liquidGlassEnabled,
+          ),
+        ),
         children: [
           SectionLabel(label: isZh ? '模块与核心' : 'Module & Core'),
           CustomListTile(
@@ -713,6 +725,39 @@ class _SettingsWidgetState extends State<Settings> {
               ),
             ),
           ],
+          SectionLabel(label: isZh ? '外观与视觉' : 'Appearance'),
+          CustomListTile(
+            icon: Icons.auto_awesome_rounded,
+            title: isZh ? '液态玻璃界面' : 'Liquid Glass UI',
+            subtitle: isZh
+                ? (appConfigProvider.liquidGlassEnabled
+                    ? '已开启：悬浮折射底栏、通透卡片与弹簧动效'
+                    : '已关闭：当前为经典扁平 MIUIX 风格')
+                : (appConfigProvider.liquidGlassEnabled
+                    ? 'Enabled: floating refracting dock & spring motion'
+                    : 'Disabled: classic flat MIUIX style'),
+            onTap: () => appConfigProvider.setLiquidGlassEnabled(
+              !appConfigProvider.liquidGlassEnabled,
+            ),
+            trailing: LiquidGlassSwitch(
+              value: appConfigProvider.liquidGlassEnabled,
+              onChanged: (v) => appConfigProvider.setLiquidGlassEnabled(v),
+            ),
+          ),
+          CustomListTile(
+            icon: Icons.contrast_rounded,
+            title: isZh ? '深浅色主题' : 'Theme Mode',
+            subtitle: switch (appConfigProvider.selectedThemeNumber) {
+              1 => isZh ? '浅色模式' : 'Light',
+              2 => isZh ? '深色模式' : 'Dark',
+              _ => isZh ? '跟随系统' : 'Follow System',
+            },
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () {
+              final next = (appConfigProvider.selectedThemeNumber + 1) % 3;
+              appConfigProvider.setSelectedTheme(next);
+            },
+          ),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
             child: Center(

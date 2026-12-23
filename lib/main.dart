@@ -9,6 +9,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:adguard_home_manager/l10n/app_localizations.dart';
 
 import 'package:adguard_home_manager/widgets/layout.dart';
+import 'package:adguard_home_manager/widgets/liquid_glass/liquid_glass_shader.dart';
 import 'package:adguard_home_manager/widgets/miuix_theme_scope.dart';
 
 import 'package:adguard_home_manager/providers/logs_provider.dart';
@@ -39,6 +40,7 @@ void main() async {
 
   appConfigProvider.saveFromSharedPreferences();
   unawaited(appConfigProvider.syncLanguageWithSystem());
+  unawaited(LiquidGlassShader.preload());
 
   if (Platform.isAndroid) {
     final cachedAddr = appConfigProvider.moduleHttpAddress;
@@ -113,8 +115,16 @@ class Main extends StatelessWidget {
       brightness: brightness,
       builder: (context, lightColors, darkColors) => MaterialApp(
         title: 'AdGuard Home GoGoGo',
-        theme: miuixThemeData(lightColors, Brightness.light),
-        darkTheme: miuixThemeData(darkColors, Brightness.dark),
+        theme: miuixThemeData(
+          lightColors,
+          Brightness.light,
+          liquidGlass: appConfigProvider.liquidGlassEnabled,
+        ),
+        darkTheme: miuixThemeData(
+          darkColors,
+          Brightness.dark,
+          liquidGlass: appConfigProvider.liquidGlassEnabled,
+        ),
         themeMode: themeMode,
         locale: appConfigProvider.selectedLocale,
         debugShowCheckedModeBanner: false,

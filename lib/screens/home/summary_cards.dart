@@ -6,6 +6,7 @@ import 'package:adguard_home_manager/functions/number_format.dart';
 import 'package:adguard_home_manager/providers/status_provider.dart';
 import 'package:adguard_home_manager/providers/app_config_provider.dart';
 import 'package:adguard_home_manager/providers/logs_provider.dart';
+import 'package:adguard_home_manager/widgets/liquid_glass/liquid_glass_surface.dart';
 
 class HomeSummaryCards extends StatelessWidget {
   const HomeSummaryCards({super.key});
@@ -119,7 +120,7 @@ class HomeSummaryCards extends StatelessWidget {
   }
 }
 
-class _SummaryCard extends StatelessWidget {
+class _SummaryCard extends StatefulWidget {
   final String title;
   final String primaryValue;
   final String secondaryValue;
@@ -137,15 +138,28 @@ class _SummaryCard extends StatelessWidget {
   });
 
   @override
+  State<_SummaryCard> createState() => _SummaryCardState();
+}
+
+class _SummaryCardState extends State<_SummaryCard> {
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final glassEnabled = isLiquidGlassEnabled(context);
 
-    return Material(
-      color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
-      borderRadius: BorderRadius.circular(18),
+    final inner = Material(
+      color: glassEnabled
+          ? Colors.transparent
+          : colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
+      borderRadius: BorderRadius.circular(glassEnabled ? 20 : 18),
       child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
+        borderRadius: BorderRadius.circular(glassEnabled ? 20 : 18),
+        onHighlightChanged: (v) {
+          if (_pressed != v) setState(() => _pressed = v);
+        },
+        onTap: widget.onTap,
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -154,27 +168,28 @@ class _SummaryCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: iconColor.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(10),
+                  color: widget.iconColor.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(11),
                 ),
                 child: Icon(
-                  icon,
-                  color: iconColor,
+                  widget.icon,
+                  color: widget.iconColor,
                   size: 20,
                 ),
               ),
               const SizedBox(height: 12),
               Text(
-                primaryValue,
+                widget.primaryValue,
                 style: const TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.bold,
                   letterSpacing: -0.5,
+                  fontFeatures: [FontFeature.tabularFigures()],
                 ),
               ),
               const SizedBox(height: 4),
               Text(
-                title,
+                widget.title,
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
@@ -183,7 +198,7 @@ class _SummaryCard extends StatelessWidget {
               ),
               const SizedBox(height: 2),
               Text(
-                secondaryValue,
+                widget.secondaryValue,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -194,6 +209,19 @@ class _SummaryCard extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+
+    if (!glassEnabled) return inner;
+
+    return AnimatedScale(
+      scale: _pressed ? 0.97 : 1.0,
+      duration: const Duration(milliseconds: 140),
+      curve: Curves.easeOutCubic,
+      child: LiquidGlassSurface(
+        preset: LiquidGlassPreset.card,
+        borderRadius: BorderRadius.circular(20),
+        child: inner,
       ),
     );
   }

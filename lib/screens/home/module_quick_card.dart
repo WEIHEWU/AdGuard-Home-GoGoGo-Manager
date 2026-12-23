@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import 'package:adguard_home_manager/functions/format_time.dart';
 import 'package:adguard_home_manager/functions/snackbar.dart';
 import 'package:adguard_home_manager/models/filtering.dart';
+import 'package:adguard_home_manager/widgets/liquid_glass/liquid_glass_surface.dart';
 import 'package:adguard_home_manager/widgets/module_diagnostics_sheet.dart';
 import 'package:adguard_home_manager/widgets/troubleshooter_rule_panel.dart';
 import 'package:adguard_home_manager/models/logs.dart';
@@ -382,6 +383,8 @@ class _ModeSegmentedBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final glassEnabled = isLiquidGlassEnabled(context);
     final isOverseas = currentMode != 'cn';
 
     Widget buildTab({
@@ -392,11 +395,13 @@ class _ModeSegmentedBar extends StatelessWidget {
       return Expanded(
         child: Material(
           color: selected
-              ? colorScheme.primaryContainer.withValues(alpha: 0.9)
+              ? (glassEnabled
+                  ? colorScheme.primaryContainer.withValues(alpha: isDark ? 0.85 : 0.92)
+                  : colorScheme.primaryContainer.withValues(alpha: 0.9))
               : Colors.transparent,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(glassEnabled ? 12 : 10),
           child: InkWell(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(glassEnabled ? 12 : 10),
             onTap: switching ? null : () => onSelectMode(mode),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 8),
@@ -440,8 +445,20 @@ class _ModeSegmentedBar extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.55),
-        borderRadius: BorderRadius.circular(12),
+        color: glassEnabled
+            ? (isDark
+                ? Colors.white.withValues(alpha: 0.06)
+                : colorScheme.surfaceContainerHighest.withValues(alpha: 0.45))
+            : colorScheme.surfaceContainerHighest.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(glassEnabled ? 15 : 12),
+        border: glassEnabled
+            ? Border.all(
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.10)
+                    : colorScheme.outlineVariant.withValues(alpha: 0.45),
+                width: 0.7,
+              )
+            : null,
       ),
       child: Row(
         children: [
@@ -476,14 +493,30 @@ class _QuickActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final bgColor = colorScheme.surfaceContainerHighest.withValues(alpha: 0.55);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final glassEnabled = isLiquidGlassEnabled(context);
+    final bgColor = glassEnabled
+        ? (isDark
+            ? Colors.white.withValues(alpha: 0.07)
+            : colorScheme.surfaceContainerHighest.withValues(alpha: 0.45))
+        : colorScheme.surfaceContainerHighest.withValues(alpha: 0.55);
     final fgColor = colorScheme.onSurfaceVariant;
 
     return Material(
       color: bgColor,
-      borderRadius: BorderRadius.circular(12),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(glassEnabled ? 14 : 12),
+        side: glassEnabled
+            ? BorderSide(
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.10)
+                    : colorScheme.outlineVariant.withValues(alpha: 0.45),
+                width: 0.7,
+              )
+            : BorderSide.none,
+      ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(glassEnabled ? 14 : 12),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
